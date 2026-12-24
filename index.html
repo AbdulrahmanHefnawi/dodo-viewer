@@ -112,7 +112,7 @@ async function start(){
  go('Front',true);
  P=await (await fetch('parts.json')).json();
  // The car comes as text: base64 of a gzip. Visitors on a public link are refused binary files.
- const FILES=/*FILES*/[["outside",[6000000,6000000,1634028]],["cabin",[5974052]],["mechanical",[6000000,1639808]]]/**/, names=['the outside','the cabin','the engine and underside'];let got=0;
+ const FILES=/*FILES*/[["outside",[6000000,6000000,1633936]],["cabin",[6000000,114828]],["mechanical",[6000000,1756236]]]/**/, names=['the outside','the cabin','the engine and underside'];let got=0;
  for(let k=0;k<FILES.length;k++){
   if(k)$('sub').textContent='Adding '+names[k]+'…';
   const [name,sizes]=FILES[k],all=sizes.reduce((a,b)=>a+b),parts=[];
