@@ -110,14 +110,15 @@ async function start(){
   O.update();if(dirty){dirty=false;mark();floor.visible=C.position.y>.02&&only==null;R.render(S,C);self.drawn=(self.drawn||0)+1}})();
  self.dodo={C,O,R,S,go,show,where,byPart,get P(){return P},draw(){dirty=true}};
  go('Front',true);
- P=await (await fetch('parts.json')).json();
+ const VER=/*VER*/'0a97454f'/**/,qv=/github\.io$/.test(location.hostname)?'?v='+VER:''; // new files get a new address there, so a browser never mixes two versions
+ P=await (await fetch('parts.json'+qv)).json();
  // The car comes as text: base64 of a gzip. Visitors on a public link are refused binary files.
  const FILES=/*FILES*/[["outside",[6000000,6000000,1633936]],["cabin",[6000000,114828]],["mechanical",[6000000,1756236]]]/**/, names=['the outside','the cabin','the engine and underside'];let got=0;
  for(let k=0;k<FILES.length;k++){
   if(k)$('sub').textContent='Adding '+names[k]+'…';
   const [name,sizes]=FILES[k],all=sizes.reduce((a,b)=>a+b),parts=[];
   for(let n=0;n<sizes.length;n++){
-   const r=await fetch(`${name}-${n+1}.txt`);if(!r.ok)throw Error(`${name} ${r.status}`);
+   const r=await fetch(`${name}-${n+1}.txt${qv}`);if(!r.ok)throw Error(`${name} ${r.status}`);
    const rd=r.body.getReader(),dec=new TextDecoder();let rest='';
    for(;;){const {done,value}=await rd.read();if(value){got+=value.length;rest+=dec.decode(value,{stream:true})}
     const cut=done?rest.length:rest.length&~3,s=atob(rest.slice(0,cut)),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);parts.push(u);rest=rest.slice(cut);
