@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Dodo 3D viewer</title>
+<meta name="claude:search" content="A 3D car model viewer for Dodo, a 2009 Speranza A516 sedan. Turn the car with a finger or mouse, jump to the front, rear, cabin, engine bay or underside, hide groups of parts, search by name to light a part up inside a see-through car, and tap any part to read what it is and which source it was matched to. Dark studio backdrop with a champagne-coloured car.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#24211d;--ink:#f3ecdf;--dim:#c4b8a4;--panel:#1a1815;--line:#4a443b;--blue:#2f7fd0}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overflow:hidden}
+#stage{position:fixed;inset:0;background:radial-gradient(ellipse at 50% 42%,#6b6256,#3a352e 55%,#211e1a)}
+canvas{display:block;width:100%;height:100%;touch-action:none;outline-offset:-3px}
+h1{font:600 34px/1 "Barlow Condensed",Barlow,sans-serif;margin:0}
+header{position:fixed;left:16px;top:14px;pointer-events:none}header h1,header p{text-shadow:0 1px 4px #000}header p{margin:4px 0 0;color:var(--dim);font-size:15px}
+button,summary,input[type=search]{font:inherit;color:var(--ink);min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--panel)}
+button{padding:0 14px;cursor:pointer}button:hover,summary:hover{border-color:var(--dim)}
+button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+:focus-visible{outline:2px solid #8cc4ff;outline-offset:2px}
+nav{position:fixed;left:0;right:0;bottom:14px;display:flex;gap:8px;overflow-x:auto;padding:4px 16px}nav button{flex:none}nav button:first-child{margin-left:auto}nav button:last-child{margin-right:auto}
+#side{position:fixed;right:16px;top:14px;width:250px;max-height:calc(100% - 96px);overflow:auto}
+#side[open]{background:var(--panel);border-radius:10px}
+summary{list-style:none;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0 14px;margin-left:auto;width:max-content}
+summary::-webkit-details-marker{display:none}
+#in{padding:10px 14px 14px}#in label{display:flex;gap:10px;align-items:center;min-height:44px}#in input[type=checkbox]{width:20px;height:20px;accent-color:var(--blue)}
+input[type=search]{width:100%;padding:0 12px;background:var(--bg)}
+#hits{display:grid;gap:4px;margin:6px 0;max-height:min(300px,40vh);overflow:auto}#hits button[aria-pressed=true]{color:#fff}
+#pin{position:fixed;left:0;top:0;width:44px;height:44px;margin:-22px 0 0 -22px;border:2px solid #ffb02e;border-radius:50%;pointer-events:none;box-shadow:0 0 0 2px rgba(0,0,0,.45)}#in label.sub{border-top:1px solid var(--line);margin-top:4px;padding-top:4px}#hits button{text-align:start;padding:6px 10px}#hits p{margin:4px 0;color:var(--dim)}
+#card{position:fixed;left:16px;bottom:78px;width:min(340px,calc(100% - 32px));background:var(--panel);border-radius:10px;padding:14px 16px}
+#card h2{font:600 22px/1.15 "Barlow Condensed",Barlow,sans-serif;margin:0 0 6px}#card p{margin:0 0 6px;color:var(--dim);overflow-wrap:anywhere;font-size:15px}#card div{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+#load{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(320px,80%);text-align:center}
+#bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:10px}#bar i{display:block;height:100%;width:0;background:var(--blue)}
+[hidden]{display:none!important}
+</style></head><body>
+<div id="stage"></div><div id="pin" hidden></div>
+<header><h1>Dodo</h1><p id="sub">Speranza A516, 2009</p></header>
+<div id="load" role="status"><span id="msg">Loading the car</span><div id="bar"><i></i></div></div>
+<details id="side"><summary>Parts</summary><div id="in"><input type="search" id="find" placeholder="Find a part" aria-label="Find a part"><div id="hits"></div><div id="layers"></div><button id="all">Show everything</button></div></details>
+<section id="card" hidden aria-live="polite"><h2 id="pn"></h2><p id="ps"></p><p id="pm"></p><div><button id="find1" aria-pressed="false">Show where it is</button><button id="hide">Hide it</button><button id="only">Close-up</button><button id="shut">Close</button></div></section>
+<nav id="views" aria-label="Views"></nav>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i), fail=t=>{$('load').hidden=false;$('msg').textContent=t;$('bar').hidden=true};
+// eye and target in metres: x is the driver's side, y is up, z is the front
+const VIEWS={
+ Front:[[3.3,1.6,5.8],[0,.62,.25]], Side:[[7.6,1.1,.1],[0,.66,.1]], Rear:[[-3.5,1.9,-5.7],[0,.68,-.2]],
+ Cabin:[[.02,1.12,-.42],[.1,.86,.75],62], 'Engine bay':[[.55,2.15,3.2],[0,.6,1.45],34,/^hood(?!_latch)|^hood$/], Underneath:[[2.3,-3.4,4.2],[0,.25,.1]]};
+const LAYERS=["Body panels and doors", "Lamps and glass", "Wheels", "Cabin", "Body frame and floor", "Engine bay", "Gearbox and clutch", "Suspension and steering", "Brakes", "Exhaust and fuel"], BOLTS=LAYERS.length, SHELL=[0,1,2];
+ // other words people use for a part
+ const SAME={bonnet:'hood',trunk:'boot',shocks:'shock',damper:'shock',absorber:'shock',fan:'fan blower',ac:'ac climate',ecu:'ecu engine_ecu',computer:'ecu',tire:'tyre',wishbone:'control_arm',subframe:'subframe',axle:'driveshaft',shaft:'shaft',muffler:'silencer',exhaust:'exhaust silencer catalytic',light:'lamp',lights:'lamp',headlight:'headlamp',headlights:'headlamp',taillight:'tail_lamp',taillights:'tail_lamp',windshield:'windscreen',radio:'head_unit',stereo:'head_unit',pollen:'cabin_filter',rotor:'brake_disc',rotors:'brake_disc',gearstick:'gear_lever',dash:'dash',sway:'anti_roll',stabilizer:'anti_roll stabilizer',aircon:'ac_'};
+let P=[], byPart=new Map(), off=new Set(), gone=new Set(), only=null, focus=null, picked=null, viewHide=null, now='Front', fly=null, dirty=true;
+if(!self.DecompressionStream) fail('This browser is too old for the 3D model. Update it, or open the page on a computer.');
+else if(!self.THREE||!THREE.GLTFLoader||!THREE.OrbitControls) fail('The 3D library was blocked by this network. Try another network, or your phone.');
+else start().catch(e=>{console.error(e);fail('The model did not load: '+e.message)});
+async function start(){
+ const R=new THREE.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'});
+ R.setPixelRatio(Math.min(devicePixelRatio,2));R.outputEncoding=THREE.sRGBEncoding;R.toneMapping=THREE.ACESFilmicToneMapping;R.toneMappingExposure=.58;$('stage').append(R.domElement);
+ R.domElement.tabIndex=0;R.domElement.setAttribute('aria-label','3D model of the car. Drag to turn, scroll to zoom, click a part to name it.');
+ const S=new THREE.Scene(), C=new THREE.PerspectiveCamera(30,1,.03,60), O=new THREE.OrbitControls(C,R.domElement);
+ O.enableDamping=true;O.dampingFactor=.12;O.minDistance=.08;O.maxDistance=14;O.zoomSpeed=.8;O.addEventListener('change',()=>dirty=true);O.addEventListener('start',()=>fly=null);
+ S.environment=studio(R);
+ const key=new THREE.DirectionalLight(0xfff4e2,.9);key.position.set(3,6,4);S.add(key);
+ const cv=document.createElement('canvas');cv.width=cv.height=256;const x=cv.getContext('2d'),gr=x.createRadialGradient(128,128,20,128,128,126);gr.addColorStop(0,'rgba(0,0,0,.75)');gr.addColorStop(.6,'rgba(0,0,0,.5)');gr.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=gr;x.fillRect(0,0,256,256);
+ const floor=new THREE.Mesh(new THREE.PlaneGeometry(2.7,5.6),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(cv),transparent:true,depthWrite:false}));floor.rotation.x=-Math.PI/2;floor.position.set(0,-.012,.1);S.add(floor);
+ const size=()=>{const w=innerWidth,h=innerHeight;R.setSize(w,h);C.aspect=w/h;C.updateProjectionMatrix();dirty=true};
+ addEventListener('resize',()=>{size();go(now,true)});size();
+ function go(n,snap){const v=VIEWS[n];now=n;let e=new THREE.Vector3(...v[0]),t=new THREE.Vector3(...v[1]);
+  if(!v[2]||n=='Engine bay'){const k=Math.max(1,1.45/C.aspect);e.sub(t).multiplyScalar(k).add(t)}
+  viewHide=v[3]||null;C.fov=v[2]||30;C.updateProjectionMatrix();show();
+  if(snap||matchMedia('(prefers-reduced-motion:reduce)').matches||n=='Cabin'){C.position.copy(e);O.target.copy(t);fly=null}else fly={e0:C.position.clone(),t0:O.target.clone(),e,t,s:performance.now()};
+  for(const b of $('views').children)b.setAttribute('aria-pressed',b.textContent==n);dirty=true}
+ for(const n in VIEWS){const b=document.createElement('button');b.textContent=n;b.onclick=()=>{only=null;focus=null;go(n)};$('views').append(b)}
+ const ghost=new THREE.MeshBasicMaterial({color:0xcfc6b4,transparent:true,opacity:.05,depthWrite:false}), hotM=new THREE.MeshStandardMaterial({color:0xff6a00,emissive:0xff4d00,emissiveIntensity:.8,roughness:.6,metalness:0,side:THREE.DoubleSide});
+ function show(){for(const [i,L] of byPart){const n=P[i],hot=focus?focus.has(i):i===picked;let v,see=false;
+   if(only!=null)v=i===only;else{v=!off.has(n[5])&&!(n[6]&&off.has(BOLTS))&&!gone.has(i)&&!(viewHide&&viewHide.test(n[2]));if(focus){see=!hot;v=hot||v&&!n[6]&&SHELL.includes(n[5])}}
+   for(const m of L){m.visible=v;m.material=hot?hotM:see?ghost:m.userData.mat;m.renderOrder=hot&&focus?1:0}}
+  $('find1').setAttribute('aria-pressed',String(!!focus));dirty=true}
+ function boxOf(ids){const b=new THREE.Box3();for(const i of ids)for(const m of byPart.get(i)||[])b.expandByObject(m);return b}
+ function pick(i){picked=i;if(i==null)focus=null;$('card').hidden=i==null;if(byPart.size)show();if(i==null)return;
+  const p=P[i];$('pn').textContent=p[0];$('ps').textContent=LAYERS[p[5]]+(p[3]>1?', '+p[3]+' pieces':'');$('pm').textContent=p[4]=='guess'?'Shape is a guess, no photo or page yet':p[4]}
+ // see-through car with the part lit up, seen from the side it sits on
+ function where(ids){only=null;focus=new Set(ids);viewHide=null;for(const b of $('views').children)b.setAttribute('aria-pressed','false');now='';show();
+  const c=boxOf(ids).getCenter(new THREE.Vector3()),t=new THREE.Vector3(0,.6,.1).lerp(c,.45),d=6.4*Math.max(1,1.5/C.aspect);
+  const dir=new THREE.Vector3(c.x<-.05?-1:1,c.y<.3?-.42:.5,c.z<0?-.95:.95).normalize();C.fov=30;C.updateProjectionMatrix();fly={e0:C.position.clone(),t0:O.target.clone(),e:t.clone().addScaledVector(dir,d),t,s:performance.now()}}
+ $('find1').onclick=()=>{if(focus){focus=null;show()}else where([picked])};
+ $('hide').onclick=()=>{gone.add(picked);only=null;focus=null;pick(null);show()};$('shut').onclick=()=>pick(null);
+ $('only').onclick=()=>{focus=null;only=picked;show();const b=new THREE.Box3();for(const m of byPart.get(picked))b.expandByObject(m);const c=b.getCenter(new THREE.Vector3()),r=Math.max(b.getSize(new THREE.Vector3()).length(),.05);C.fov=30;C.updateProjectionMatrix();fly={e0:C.position.clone(),t0:O.target.clone(),e:c.clone().add(new THREE.Vector3(.6,.4,.75).normalize().multiplyScalar(r*2.3)),t:c,s:performance.now()}};
+ $('all').onclick=()=>{off.clear();gone.clear();only=null;focus=null;for(const c of $('layers').querySelectorAll('input'))c.checked=true;pick(null);show()};
+ $('layers').innerHTML=[...LAYERS,'Bolts and screws'].map((l,i)=>`<label${i==BOLTS?' class="sub"':''}><input type="checkbox" id="l${i}" checked>${l}</label>`).join('');
+ [...LAYERS,0].forEach((l,i)=>$('l'+i).onchange=e=>{e.target.checked?off.delete(i):off.add(i);only=null;focus=null;show()});
+ $('find').oninput=e=>{const q=e.target.value.trim().toLowerCase().split(/\s+/).filter(Boolean),H=$('hits');H.replaceChildren();if(!q.length)return;
+  const hit=(t,w)=>t.includes(w)||(SAME[w]||'').split(' ').some(x=>x&&t.includes(x.replace(/_/g,' ')));
+  const nice=i=>{const n=P[i][2].replace(/_/g,' ');return n[0].toUpperCase()+n.slice(1)};
+  const r=[...byPart.keys()].filter(i=>{const t=' '+(P[i][0]+' '+P[i][2].replace(/_/g,' ')).toLowerCase();return q.every(w=>hit(t,w))}).sort((a,b)=>P[a][6]-P[b][6]||P[a][2].length-P[b][2].length);
+  const say=t=>{const p=document.createElement('p');p.textContent=t;H.append(p)};
+  if(!r.length)return say(self.ready?'No part by that name. Try a shorter word.':'Still loading the rest of the car. Try again in a moment.');
+  const add=(t,f)=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{for(const x of H.children)x.setAttribute&&x.setAttribute('aria-pressed',String(x==b));f();if(innerWidth<700)$('side').open=false};H.append(b)};
+  if(r.length>1&&r.length<=60)add(`Light up all ${r.length}`,()=>{picked=null;$('card').hidden=true;for(const i of r)gone.delete(i);where(r)});
+  for(const i of r.slice(0,40))add(nice(i),()=>{gone.delete(i);pick(i);where([i])});
+  if(r.length>40)say(`${r.length-40} more. Add a word to narrow it down.`)};
+ let dn=null;R.domElement.addEventListener('pointerdown',e=>dn=[e.clientX,e.clientY]);
+ R.domElement.addEventListener('pointerup',e=>{if(!dn||Math.hypot(e.clientX-dn[0],e.clientY-dn[1])>5)return;const c=new THREE.Raycaster();c.setFromCamera(new THREE.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),C);
+  const L=[];for(const a of byPart.values())for(const m of a)if(m.visible&&m.material!==ghost)L.push(m);const h=c.intersectObjects(L,false);const f=h.find(q=>!q.object.material.transparent)||h[0];if(focus&&f)return pick(f.object.userData.i);focus=null;pick(f?f.object.userData.i:null)});
+ addEventListener('keydown',e=>{if(e.key=='Escape')pick(null)});
+ // ring around a small part, so it can be found from far away
+ const V=new THREE.Vector3();function mark(){const e=$('pin');if(!focus||!focus.size){e.hidden=true;return}if(mark.f!==focus){mark.f=focus;mark.c=boxOf(focus).getCenter(new THREE.Vector3())}V.copy(mark.c).project(C);e.hidden=V.z>1||focus.size>1;e.style.transform=`translate(${(V.x+1)/2*innerWidth}px,${(1-V.y)/2*innerHeight}px)`}
+ (function tick(){requestAnimationFrame(tick);if(fly){const k=Math.min(1,(performance.now()-fly.s)/700),s=k*k*(3-2*k);C.position.lerpVectors(fly.e0,fly.e,s);O.target.lerpVectors(fly.t0,fly.t,s);dirty=true;if(k==1)fly=null}
+  O.update();if(dirty){dirty=false;mark();floor.visible=C.position.y>.02&&only==null;R.render(S,C);self.drawn=(self.drawn||0)+1}})();
+ self.dodo={C,O,R,S,go,show,where,byPart,get P(){return P},draw(){dirty=true}};
+ go('Front',true);
+ P=await (await fetch('parts.json')).json();
+ // The car comes as text: base64 of a gzip. Visitors on a public link are refused binary files.
+ const FILES=/*FILES*/[["outside",[6000000,6000000,1634028]],["cabin",[5974052]],["mechanical",[6000000,1639808]]]/**/, names=['the outside','the cabin','the engine and underside'];let got=0;
+ for(let k=0;k<FILES.length;k++){
+  if(k)$('sub').textContent='Adding '+names[k]+'…';
+  const [name,sizes]=FILES[k],all=sizes.reduce((a,b)=>a+b),parts=[];
+  for(let n=0;n<sizes.length;n++){
+   const r=await fetch(`${name}-${n+1}.txt`);if(!r.ok)throw Error(`${name} ${r.status}`);
+   const rd=r.body.getReader(),dec=new TextDecoder();let rest='';
+   for(;;){const {done,value}=await rd.read();if(value){got+=value.length;rest+=dec.decode(value,{stream:true})}
+    const cut=done?rest.length:rest.length&~3,s=atob(rest.slice(0,cut)),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);parts.push(u);rest=rest.slice(cut);
+    if(!k){const f=Math.min(1,got/all);$('bar').firstChild.style.width=f*100+'%';$('msg').textContent=`Loading the car, ${Math.round(f*100)}%`}
+    if(done)break}}
+  const buf=unpack(await new Response(new Blob(parts).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  const g=await new Promise((a,b)=>new THREE.GLTFLoader().parse(buf,'',a,b));
+  g.scene.traverse(o=>{if(!o.isMesh)return;let q=o;while(q&&q.userData.p==null)q=q.parent;const i=q.userData.p;o.userData.i=i;if(!byPart.has(i))byPart.set(i,[]);byPart.get(i).push(o);const m=o.material;o.userData.mat=m;m.envMapIntensity=1;if(m.clearcoat)m.envMapIntensity=1.15});
+  g.scene.updateMatrixWorld(true);S.add(g.scene);g.scene.traverse(o=>o.matrixAutoUpdate=false);show();$('load').hidden=true;
+ }
+ $('sub').textContent='Speranza A516, 2009. Tap a part to name it.';self.ready=true;
+}
+function unpack(a){ // undo the packing of tools/webpack_glb.py: byte planes, then differences
+ const d=new DataView(a),hl=d.getUint32(0,true),bl=d.getUint32(4,true),F=JSON.parse(new TextDecoder().decode(new Uint8Array(a,8,hl))),glb=a.slice(8+hl),U=new Uint8Array(glb);
+ for(const [o,L,st,cs] of F){const at=bl+o,n=L/st,src=U.slice(at,at+L);for(let b=0,i=0;b<st;b++)for(let v=0,q=at+b;v<n;v++,q+=st)U[q]=src[i++];
+  const T=new (cs==1?Uint8Array:cs==2?Uint16Array:Uint32Array)(glb,at,L/cs),w=st/cs;for(let i=w;i<T.length;i++)T[i]+=T[i-w]}
+ return glb}
+function studio(R){ // soft light boxes, so that paint, glass and chrome have something to reflect
+ const s=new THREE.Scene(),box=(w,h,d,x,y,z,c,i)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshBasicMaterial({color:new THREE.Color(c).multiplyScalar(i)}));m.position.set(x,y,z);s.add(m)};
+ const room=new THREE.Mesh(new THREE.BoxGeometry(24,12,24),new THREE.MeshBasicMaterial({color:new THREE.Color('#7d776d').multiplyScalar(.75),side:THREE.BackSide}));room.position.y=5;s.add(room);
+ box(24,.1,24,0,-.9,0,'#4a453d',.6);box(5,.1,13,0,10.4,0,'#ffffff',9);box(.1,4,14,11.5,5,0,'#fff3e0',4);box(.1,4,14,-11.5,5,0,'#e6f0ff',3);box(9,3.5,.1,0,5,11.5,'#ffffff',3);box(9,3.5,.1,0,5,-11.5,'#ffffff',2.4);
+ const p=new THREE.PMREMGenerator(R),t=p.fromScene(s,.03).texture;p.dispose();return t}
+}
+</script></body></html>
