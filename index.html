@@ -46,7 +46,7 @@ const $=i=>document.getElementById(i), fail=t=>{$('load').hidden=false;$('msg').
 // eye and target in metres: x is the driver's side, y is up, z is the front
 const VIEWS={
  Front:[[3.3,1.6,5.8],[0,.62,.25]], Side:[[7.6,1.1,.1],[0,.66,.1]], Rear:[[-3.5,1.9,-5.7],[0,.68,-.2]],
- Cabin:[[.02,1.12,-.42],[.1,.86,.75],62], 'Engine bay':[[.55,2.15,3.2],[0,.6,1.45],34,/^hood(?!_latch)|^hood$/], Underneath:[[2.3,-3.4,4.2],[0,.25,.1]]};
+ Cabin:[[.02,1.12,-.42],[.1,.86,.75],62], 'Engine bay':[[.55,2.15,3.2],[0,.6,1.45],34,/^hood$|^hood_(insulation|striker)|washer_nozzle/], Underneath:[[2.3,-3.4,4.2],[0,.25,.1]]};
 const LAYERS=["Body panels and doors", "Lamps and glass", "Wheels", "Cabin", "Body frame and floor", "Engine bay", "Gearbox and clutch", "Suspension and steering", "Brakes", "Exhaust and fuel"], BOLTS=LAYERS.length, SHELL=[0,1,2];
  // other words people use for a part
  const SAME={bonnet:'hood',trunk:'boot',shocks:'shock',damper:'shock',absorber:'shock',fan:'fan blower',ac:'ac climate',ecu:'ecu engine_ecu',computer:'ecu',tire:'tyre',wishbone:'control_arm',subframe:'subframe',axle:'driveshaft',shaft:'shaft',muffler:'silencer',exhaust:'exhaust silencer catalytic',light:'lamp',lights:'lamp',headlight:'headlamp',headlights:'headlamp',taillight:'tail_lamp',taillights:'tail_lamp',windshield:'windscreen',radio:'head_unit',stereo:'head_unit',pollen:'cabin_filter',rotor:'brake_disc',rotors:'brake_disc',gearstick:'gear_lever',dash:'dash',sway:'anti_roll',stabilizer:'anti_roll stabilizer',aircon:'ac_'};
@@ -110,10 +110,10 @@ async function start(){
   O.update();if(dirty){dirty=false;mark();floor.visible=C.position.y>.02&&only==null;R.render(S,C);self.drawn=(self.drawn||0)+1}})();
  self.dodo={C,O,R,S,go,show,where,byPart,get P(){return P},draw(){dirty=true}};
  go('Front',true);
- const VER=/*VER*/'0a97454f'/**/,qv=/github\.io$/.test(location.hostname)?'?v='+VER:''; // new files get a new address there, so a browser never mixes two versions
+ const VER=/*VER*/'7aa97019'/**/,qv=/github\.io$/.test(location.hostname)?'?v='+VER:''; // new files get a new address there, so a browser never mixes two versions
  P=await (await fetch('parts.json'+qv)).json();
  // The car comes as text: base64 of a gzip. Visitors on a public link are refused binary files.
- const FILES=/*FILES*/[["outside",[6000000,6000000,1633936]],["cabin",[6000000,114828]],["mechanical",[6000000,1756236]]]/**/, names=['the outside','the cabin','the engine and underside'];let got=0;
+ const FILES=/*FILES*/[["outside",[6000000,6000000,1634896]],["cabin",[6000000,116768]],["mechanical",[6000000,2190772]]]/**/, names=['the outside','the cabin','the engine and underside'];let got=0;
  for(let k=0;k<FILES.length;k++){
   if(k)$('sub').textContent='Adding '+names[k]+'…';
   const [name,sizes]=FILES[k],all=sizes.reduce((a,b)=>a+b),parts=[];
